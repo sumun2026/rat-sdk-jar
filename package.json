@@ -1,0 +1,16 @@
+{
+  "name": "jar",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "cargo build-sbf --arch v3 --tools-version v1.59",
+    "pretest": "npm run build",
+    "test": "node --test",
+    "prove": "bash prove.sh",
+    "deploy": "npx -y rat-sdk@^0.4.0 deploy"
+  },
+  "devDependencies": {
+    "@solana/kit": "^8.6.0",
+    "litesvm": "^1.6.5"
+  }
+}

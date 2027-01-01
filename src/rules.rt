@@ -1,0 +1,22 @@
+//! The jar's rules. Rattle proves each `ensures` below, for every possible input.
+
+pub const NOT_SIGNED: u64 = 10;
+pub const NOT_OWNER: u64 = 11;
+pub const TOO_EARLY: u64 = 12;
+pub const TOO_MUCH: u64 = 13;
+
+/// What the jar still holds after `amount` leaves it, or why it can't leave.
+#[inline(always)]
+#[total]
+pub fn after_take(signed: bool, is_owner: bool, now: i64, opens: i64, amount: u64, balance: u64) -> Result<u64, u64>
+    ensures only_the_owner { (left : _) → result ≡ Ok left → (signed ≡ true) × (is_owner ≡ true) }
+    ensures never_early { (left : _) → result ≡ Ok left → opens ≤ℤ now }
+    ensures exact { (left : _) → result ≡ Ok left → left + amount ≡ balance }
+    ensures never_stuck { (code : _) → result ≡ Err code → (signed ≡ false) ⊎ (is_owner ≡ false) ⊎ (now <ℤ opens) ⊎ (balance < amount) }
+{
+    if !signed { return Err(NOT_SIGNED); }
+    if !is_owner { return Err(NOT_OWNER); }
+    if now < opens { return Err(TOO_EARLY); }
+    if amount > balance { return Err(TOO_MUCH); }
+    Ok(balance - amount)
+}

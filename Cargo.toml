@@ -1,0 +1,20 @@
+[package]
+name = "jar"
+version = "0.1.0"
+edition = "2021"
+[lib]
+path = "solana.rs"
+crate-type = ["cdylib"]
+[lints.rust]
+unexpected_cfgs = "allow"
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+# A sum that is too big stops the program instead of wrapping around.
+overflow-checks = true
+panic = "abort"
+[dependencies]
+rat-sdk = "0.3.0"
+[build-dependencies]
+rat-build = "0.1.2"

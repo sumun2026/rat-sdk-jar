@@ -1,0 +1,65 @@
+//! A jar for SOL that stays shut until a day you pick.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+mod rules;
+
+use rat_sdk::{instructions, refuse, same, state, state::State, system, sysvar, Address, Args, Input, I64, U64};
+use rules::{after_take, TOO_MUCH};
+
+state! {
+    pub struct Jar = 1 {
+        owner: Address,
+        opens: I64,
+        balance: U64,
+    }
+}
+
+instructions! {
+    0 => open,
+    1 => put,
+    2 => take,
+}
+
+/// Makes an empty jar in a new account, which signs too.
+/// accounts: [owner: signer mut, jar: signer mut, system]
+/// data: [opens: i64]
+fn open(input: Input<3>) -> Result<(), u64> {
+    let [mut owner, mut jar, _system] = input.accounts;
+    let mut args = Args::new(input.data);
+    let opens = args.i64()?;
+    args.end()?;
+    system::create(&mut owner, &mut jar, Jar::SPACE, input.program, &[])?;
+    jar.store(input.program, Jar { owner: *owner.key(), opens: I64::new(opens), balance: U64::new(0) })
+}
+
+/// Puts lamports into a jar. Anyone may.
+/// accounts: [from: signer mut, jar: mut, system]
+/// data: [lamports: u64]
+fn put(input: Input<3>) -> Result<(), u64> {
+    let [mut from, mut jar, _system] = input.accounts;
+    let mut args = Args::new(input.data);
+    let lamports = args.u64()?;
+    args.end()?;
+    let j = jar.load_mut::<Jar>(input.program)?;
+    let balance = j.balance.get().checked_add(lamports).ok_or_else(|| refuse(TOO_MUCH))?;
+    j.balance.set(balance);
+    system::transfer(&mut from, &mut jar, lamports)
+}
+
+/// Takes lamports out, if the rules say yes.
+/// accounts: [owner: signer mut, jar: mut]
+/// data: [lamports: u64]
+fn take(input: Input<2>) -> Result<(), u64> {
+    let [mut owner, mut jar] = input.accounts;
+    let mut args = Args::new(input.data);
+    let lamports = args.u64()?;
+    args.end()?;
+    let now = sysvar::clock().time;
+    let j = jar.load_mut::<Jar>(input.program)?;
+    let left = after_take(owner.is_signer(), same(owner.key(), &j.owner), now, j.opens.get(), lamports, j.balance.get())?;
+    j.balance.set(left);
+    let (from, to) = (jar.lamports().checked_sub(lamports), owner.lamports().checked_add(lamports));
+    jar.set_lamports(from.ok_or_else(|| refuse(TOO_MUCH))?);
+    owner.set_lamports(to.ok_or_else(|| refuse(TOO_MUCH))?);
+    Ok(())
+}
